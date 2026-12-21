@@ -13,7 +13,7 @@ import {
   Board,
   aiMove,
   cellFromComment,
-  emptyBoard,
+  boardWithAiOpening,
   isDraw,
   winnerOf,
 } from '../lib/vieja';
@@ -45,7 +45,7 @@ export default function LiveDesk() {
   const sourceRef = useRef<EventSource | null>(null);
   const aliveRef = useRef(false);
   const seenGifts = useRef(new Set<string>());
-  const boardRef = useRef<Board>(emptyBoard());
+  const boardRef = useRef<Board>(boardWithAiOpening());
   const lockRef = useRef(false);
   const roundTimer = useRef<number | null>(null);
 
@@ -57,8 +57,8 @@ export default function LiveDesk() {
   const [control, setControl] = useState<ControlState>(EMPTY_CONTROL);
   const [now, setNow] = useState(() => Date.now());
   const [chatLine, setChatLine] = useState('');
-  const [note, setNote] = useState('Escribe el número de la casilla.');
-  const [board, setBoard] = useState<Board>(emptyBoard);
+  const [note, setNote] = useState('La IA abrió. Escribe el número de la casilla.');
+  const [board, setBoard] = useState<Board>(boardWithAiOpening);
   const [score, setScore] = useState({ ia: 0, humanos: 0 });
   const [hero, setHero] = useState<Hero | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
@@ -94,10 +94,10 @@ export default function LiveDesk() {
     }
     if (roundTimer.current) window.clearTimeout(roundTimer.current);
     roundTimer.current = window.setTimeout(() => {
-      showBoard(emptyBoard());
+      showBoard(boardWithAiOpening());
       setHero(null);
       lockRef.current = false;
-      setNote('Escribe el número de la casilla.');
+      setNote('La IA abrió. Escribe el número de la casilla.');
     }, 3200);
   }, [showBoard]);
 

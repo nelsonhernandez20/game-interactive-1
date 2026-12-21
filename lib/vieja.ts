@@ -60,10 +60,17 @@ function scoreOf(board: Board, mark: Mark): number {
   return best;
 }
 
-/**
- * La X toma la victoria si la tiene.
- * En el resto de turnos, a veces elige una casilla floja para que los humanos puedan ganar.
- */
+function mustBlock(board: Board, against: Mark): number | null {
+  for (const index of openCells(board)) {
+    board[index] = against;
+    const threat = winnerOf(board) === against;
+    board[index] = null;
+    if (threat) return index;
+  }
+  return null;
+}
+
+/** Juega la X con la mejor jugada que encuentra (gana, tapa, minimax). */
 export function aiMove(board: Board): number | null {
   const open = openCells(board);
   if (open.length === 0 || winnerOf(board)) return null;
@@ -74,7 +81,8 @@ export function aiMove(board: Board): number | null {
     return won;
   });
   if (winning !== undefined) return winning;
-  if (Math.random() < 0.4) return open[Math.floor(Math.random() * open.length)];
+  const block = mustBlock(board, 'O');
+  if (block !== null) return block;
   let best = -2;
   let choice = open[0];
   for (const index of open) {
@@ -87,4 +95,12 @@ export function aiMove(board: Board): number | null {
     }
   }
   return choice;
+}
+
+/** Cada partida empieza con la X en el tablero vacío. */
+export function boardWithAiOpening(): Board {
+  const board = emptyBoard();
+  const first = aiMove(board);
+  if (first !== null) board[first] = 'X';
+  return board;
 }
