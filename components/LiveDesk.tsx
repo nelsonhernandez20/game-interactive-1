@@ -32,6 +32,11 @@ const KEY_LABEL: Record<GameKey, string> = {
 };
 
 const LEVEL_PICK_MS = 20_000;
+const FREE_HANDLES = new Set(['alek.45462']);
+
+function handleOf(uniqueId: string): string {
+  return uniqueId.replace(/^@/, '').trim().toLowerCase();
+}
 
 type LevelPick = {
   uniqueId: string;
@@ -123,9 +128,14 @@ export default function LiveDesk() {
       return;
     }
     const gameKey = letterToKey(event.comment);
-    const fromHost = Boolean(hostRef.current)
-      && event.uniqueId.replace(/^@/, '').trim().toLowerCase() === hostRef.current;
-    if (fromHost && gameKey) {
+    const handle = handleOf(event.uniqueId);
+    const listedFree = FREE_HANDLES.has(handle);
+    const playsFree = listedFree || (Boolean(hostRef.current) && handle === hostRef.current);
+    if (listedFree && chosen) {
+      openLevel(event.nickname || event.uniqueId, chosen);
+      return;
+    }
+    if (playsFree && gameKey) {
       press(gameKey, event.nickname, true);
       return;
     }
@@ -340,19 +350,20 @@ export default function LiveDesk() {
     const uniqueId = `sim:${nickname.toLowerCase()}`;
     const pick = levelPickRef.current;
     const hostName = username.trim().replace(/^@/, '').toLowerCase();
-    const asHost = Boolean(hostName) && nickname.toLowerCase() === hostName;
+    const handle = nickname.toLowerCase();
+    const asFree = FREE_HANDLES.has(handle) || (Boolean(hostName) && handle === hostName);
     const choosing = Boolean(pick && pick.uniqueId === uniqueId && Date.now() < pick.endsAt);
     const active = controlRef.current.active;
     const playing = Boolean(active && active.uniqueId === uniqueId && Date.now() < active.endsAt);
-    if (!choosing && !playing && !asHost) {
+    if (!choosing && !playing && !asFree) {
       setSimNote('Sin rosa no se juega. Un mini corazón y después un número cambia el nivel.');
       return;
     }
-    if (asHost) hostRef.current = hostName;
+    if (hostName && handle === hostName) hostRef.current = hostName;
     onChat({
       type: 'chat',
       id: `sim-${Date.now()}`,
-      uniqueId: asHost ? hostName : uniqueId,
+      uniqueId: asFree ? handle : uniqueId,
       nickname,
       comment: raw,
       timestamp: Date.now(),
