@@ -1,13 +1,6 @@
 'use client';
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
-import {
-  ControlState,
-  EMPTY_CONTROL,
-  expireIfNeeded,
-  grantRoses,
-  secondsLeft,
-} from '../lib/controlQueue';
 import { isRoseGift } from '../lib/gameInput';
 import {
   Board,
@@ -21,27 +14,12 @@ import type { ChatEvent, GiftEvent, TikTokLiveEvent } from '../types/tiktok';
 
 type LinkStatus = 'disconnected' | 'connecting' | 'connected' | 'error' | 'ended';
 
-const FREE_HANDLES = new Set(['alek.45462']);
-
 type Hero = {
   nickname: string;
   profilePictureUrl?: string;
 };
 
-function handleOf(value: string): string {
-  return value.replace(/^@/, '').trim().toLowerCase().replace(/[·・．]/g, '.');
-}
-
-function playerFrom(event: { uniqueId: string; nickname: string; profilePictureUrl?: string }) {
-  return {
-    uniqueId: event.uniqueId,
-    nickname: event.nickname || event.uniqueId,
-    profilePictureUrl: event.profilePictureUrl,
-  };
-}
-
 export default function LiveDesk() {
-  const controlRef = useRef<ControlState>(EMPTY_CONTROL);
   const sourceRef = useRef<EventSource | null>(null);
   const aliveRef = useRef(false);
   const seenGifts = useRef(new Set<string>());
@@ -53,9 +31,6 @@ export default function LiveDesk() {
   const [status, setStatus] = useState<LinkStatus>('disconnected');
   const [statusMessage, setStatusMessage] = useState('Desconectado del directo.');
   const [signerLine, setSignerLine] = useState('Revisando el servidor de firmas...');
-  const hostRef = useRef('');
-  const [control, setControl] = useState<ControlState>(EMPTY_CONTROL);
-  const [now, setNow] = useState(() => Date.now());
   const [chatLine, setChatLine] = useState('');
   const [note, setNote] = useState('La IA abrió. Escribe el número de la casilla.');
   const [board, setBoard] = useState<Board>(boardWithAiOpening);
@@ -66,11 +41,6 @@ export default function LiveDesk() {
   const [simName, setSimName] = useState('alek.45462');
   const [simLetter, setSimLetter] = useState('5');
   const [simNote, setSimNote] = useState('');
-
-  const commit = useCallback((next: ControlState) => {
-    controlRef.current = next;
-    setControl(next);
-  }, []);
 
   const showBoard = useCallback((next: Board) => {
     boardRef.current = next;
@@ -101,23 +71,20 @@ export default function LiveDesk() {
     }, 3200);
   }, [showBoard]);
 
-  const canPlay = useCallback((event: ChatEvent) => {
-    const handles = [handleOf(event.uniqueId), handleOf(event.nickname)];
-    const playsFree = handles.some((handle) => FREE_HANDLES.has(handle))
-      || handles.some((handle) => Boolean(hostRef.current) && handle === hostRef.current);
-    const active = controlRef.current.active;
-    const turnOpen = Boolean(active && Date.now() < active.endsAt);
-    if (turnOpen && active) {
-      return event.uniqueId === active.uniqueId || handles.includes(handleOf(active.uniqueId));
-    }
-    return playsFree;
-  }, []);
+  const resetMarcador = useCallback((who: string) => {
+    if (roundTimer.current) window.clearTimeout(roundTimer.current);
+    lockRef.current = false;
+    setHero(null);
+    setScore({ ia: 0, humanos: 0 });
+    showBoard(boardWithAiOpening());
+    setNote(`${who} reinició el marcador. La IA abrió de nuevo.`);
+  }, [showBoard]);
 
   const onChat = useCallback((event: ChatEvent) => {
     const who = event.nickname || event.uniqueId;
     setChatLine(`${who}: ${event.comment}`);
     const cell = cellFromComment(event.comment);
-    if (cell === null || !canPlay(event) || lockRef.current) return;
+    if (cell === null || lockRef.current) return;
     const next = boardRef.current.slice();
     if (next[cell]) {
       setNote('Esa casilla está ocupada.');
@@ -147,16 +114,16 @@ export default function LiveDesk() {
     }
     showBoard(next);
     setNote(`${who} jugó en ${cell + 1}.`);
-  }, [canPlay, finishRound, showBoard]);
+  }, [finishRound, showBoard]);
 
   const onGift = useCallback((event: GiftEvent) => {
     if (!event.repeatEnd) return;
     if (seenGifts.current.has(event.id)) return;
     if (isRoseGift(event.giftName, event.giftId)) {
       seenGifts.current.add(event.id);
-      commit(grantRoses(controlRef.current, playerFrom(event), event.repeatCount || 1, Date.now()));
+      resetMarcador(event.nickname || event.uniqueId);
     }
-  }, [commit]);
+  }, [resetMarcador]);
 
   const onLiveEvent = useCallback((event: TikTokLiveEvent) => {
     if (event.type === 'status') {
@@ -194,7 +161,6 @@ export default function LiveDesk() {
   const connect = useCallback(async (user: string) => {
     const clean = user.trim().replace(/^@/, '');
     if (!clean) return;
-    hostRef.current = clean.toLowerCase();
     const ticket = generation.current + 1;
     generation.current = ticket;
     aliveRef.current = false;
@@ -223,16 +189,6 @@ export default function LiveDesk() {
       setSetupOpen(true);
     };
   }, [closeSource, onLiveEvent]);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      const clock = Date.now();
-      setNow(clock);
-      const next = expireIfNeeded(controlRef.current, clock);
-      if (next !== controlRef.current) commit(next);
-    }, 200);
-    return () => window.clearInterval(timer);
-  }, [commit]);
 
   useEffect(() => {
     return () => {
@@ -291,30 +247,18 @@ export default function LiveDesk() {
     else connect(username);
   }
 
-  function simulateRose(count: number) {
+  function simulateRose() {
     const nickname = simName.trim() || 'Prueba';
-    const uniqueId = `sim:${nickname.toLowerCase()}`;
-    commit(grantRoses(controlRef.current, { uniqueId, nickname }, count, Date.now()));
-    setSimNote(`${nickname} recibió ${count * 10}s por ${count} rosa${count === 1 ? '' : 's'}.`);
+    resetMarcador(nickname);
+    setSimNote(`${nickname} reinició el marcador.`);
   }
 
   function simulateChat(raw: string) {
     const nickname = simName.trim() || 'Prueba';
-    const uniqueId = `sim:${nickname.toLowerCase()}`;
-    const hostName = username.trim().replace(/^@/, '').toLowerCase();
-    const handle = nickname.toLowerCase();
-    const asFree = FREE_HANDLES.has(handle) || (Boolean(hostName) && handle === hostName);
-    const active = controlRef.current.active;
-    const playing = Boolean(active && active.uniqueId === uniqueId && Date.now() < active.endsAt);
-    if (!playing && !asFree) {
-      setSimNote('Sin rosa no se juega. Escribe un número del 1 al 9.');
-      return;
-    }
-    if (hostName && handle === hostName) hostRef.current = hostName;
     onChat({
       type: 'chat',
       id: `sim-${Date.now()}`,
-      uniqueId: asFree ? handle : uniqueId,
+      uniqueId: nickname.toLowerCase(),
       nickname,
       comment: raw,
       timestamp: Date.now(),
@@ -322,7 +266,6 @@ export default function LiveDesk() {
     setSimNote(cellFromComment(raw) !== null ? `${nickname} marcó la casilla ${raw.trim()}.` : 'Solo vale un número del 1 al 9.');
   }
 
-  const remaining = secondsLeft(control.active, now);
   const linked = status === 'connecting' || status === 'connected';
 
   return (
@@ -346,7 +289,7 @@ export default function LiveDesk() {
             </div>
           ))}
         </div>
-        <p className="who-plays">Ustedes son el círculo ○. La máquina pone la X.</p>
+        <p className="who-plays">La IA abre con la X. Ustedes juegan el círculo ○.</p>
         <div className="keypad" aria-hidden>
           {Array.from({ length: 9 }, (_, index) => (
             <span key={index}>{index + 1}</span>
@@ -354,29 +297,10 @@ export default function LiveDesk() {
         </div>
         <p className="band-copy">
           <span className="gift" aria-hidden>🌹</span>
-          Una rosa te deja jugar. Escribe el número de la casilla.
+          Cualquiera escribe el número de la casilla. Una rosa reinicia el marcador.
         </p>
         <p className="band-note">{note}</p>
         {chatLine ? <p className="band-live">{chatLine}</p> : null}
-        {control.active ? (
-          <div className="turn-card">
-            {control.active.profilePictureUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img className="avatar" alt="" src={control.active.profilePictureUrl} />
-            ) : (
-              <div className="avatar-fallback">{control.active.nickname.slice(0, 1).toUpperCase()}</div>
-            )}
-            <div>
-              <div className="who">{control.active.nickname}</div>
-            </div>
-            <div className="timer">{remaining}</div>
-          </div>
-        ) : null}
-        {control.queue.length > 0 ? (
-          <div className="queue-line">
-            En espera: {control.queue.map((entry) => `${entry.nickname} ${entry.seconds}s`).join(' · ')}
-          </div>
-        ) : null}
         {hero ? (
           <div className="hero" role="status">
             {hero.profilePictureUrl ? (
@@ -422,10 +346,10 @@ export default function LiveDesk() {
 
       {tools ? <section className="sim" aria-label="Probar sin live">
         <input aria-label="Nombre de prueba" value={simName} onChange={(event) => setSimName(event.target.value)} />
-        <button className="primary" type="button" onClick={() => simulateRose(1)}>Simular rosa</button>
+        <button className="primary" type="button" onClick={simulateRose}>Simular rosa</button>
         <input aria-label="Casilla de prueba" value={simLetter} onChange={(event) => setSimLetter(event.target.value)} maxLength={2} />
         <button className="ghost" type="button" onClick={() => simulateChat(simLetter)}>Enviar número</button>
-        <div className="sim-note">{simNote || 'Alek juega sin rosa. Los demás necesitan una rosa y un número del 1 al 9.'}</div>
+        <div className="sim-note">{simNote || 'Todos juegan con un número del 1 al 9. La rosa reinicia el marcador.'}</div>
       </section> : null}
     </div>
   );
