@@ -21,9 +21,9 @@ export function isTypingTarget(target: EventTarget | null): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable;
 }
 
-/** Un mensaje del chat es un toque solo si es exactamente una letra de control. */
+/** Un mensaje del chat es un toque si, ya sin signos, es a, d o v. */
 export function letterToKey(comment: string): GameKey | null {
-  const text = comment.trim().toLowerCase();
+  const text = comment.trim().toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
   if (text === 'v') return 'Space';
   if (text === 'a') return 'ArrowLeft';
   if (text === 'd') return 'ArrowRight';
@@ -75,17 +75,21 @@ function armRuffleFocus(player: HTMLElement) {
 export function tapKey(player: HTMLElement | null, gameKey: GameKey) {
   if (!player) return;
   const spec = KEYS[gameKey];
+  const first = player.dataset.ruffleArmed !== '1';
+  const send = () => {
+    const down = keyEvent('keydown', spec);
+    player.dispatchEvent(down);
+    if (down.target !== window) window.dispatchEvent(keyEvent('keydown', spec));
+    window.setTimeout(() => {
+      const up = keyEvent('keyup', spec);
+      player.dispatchEvent(up);
+      window.dispatchEvent(keyEvent('keyup', spec));
+    }, 80);
+  };
   armRuffleFocus(player);
-  const down = keyEvent('keydown', spec);
-  player.dispatchEvent(down);
-  // Ruffle escucha el teclado en window. El evento del player burbujea, y este
-  // segundo envío cubre el caso en que alguien detiene la propagación.
-  if (down.target !== window) window.dispatchEvent(keyEvent('keydown', spec));
-  window.setTimeout(() => {
-    const up = keyEvent('keyup', spec);
-    player.dispatchEvent(up);
-    window.dispatchEvent(keyEvent('keyup', spec));
-  }, 80);
+  send();
+  // El primer toque a veces llega antes de que Ruffle tome el foco.
+  if (first) window.setTimeout(send, 180);
 }
 
 const ROSE_IDS = new Set(['5655']);
@@ -142,11 +146,16 @@ export function clickStage(player: HTMLElement | null, stageX: number, stageY: n
   const target = canvas instanceof HTMLElement ? canvas : player;
   const rect = target.getBoundingClientRect();
   if (rect.width < 2 || rect.height < 2) return;
-  const scale = Math.min(rect.width / STAGE_WIDTH, rect.height / STAGE_HEIGHT);
-  const padX = (rect.width - STAGE_WIDTH * scale) / 2;
-  const padY = (rect.height - STAGE_HEIGHT * scale) / 2;
-  const clientX = rect.left + padX + stageX * scale;
-  const clientY = rect.top + padY + stageY * scale;
+  const scaleX = rect.width / STAGE_WIDTH;
+  const scaleY = rect.height / STAGE_HEIGHT;
+  const uniform = Math.min(scaleX, scaleY);
+  const stretched = Math.abs(scaleX - scaleY) / Math.max(scaleX, scaleY) > 0.08;
+  const usedX = stretched ? scaleX : uniform;
+  const usedY = stretched ? scaleY : uniform;
+  const padX = stretched ? 0 : (rect.width - STAGE_WIDTH * uniform) / 2;
+  const padY = stretched ? 0 : (rect.height - STAGE_HEIGHT * uniform) / 2;
+  const clientX = rect.left + padX + stageX * usedX;
+  const clientY = rect.top + padY + stageY * usedY;
   target.focus({ preventScroll: true });
   const offsetX = clientX - rect.left;
   const offsetY = clientY - rect.top;

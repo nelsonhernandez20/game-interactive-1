@@ -90,6 +90,30 @@ function configureSignServerBasePath(signServerUrl: string): void {
   }
 }
 
+function readComment(data: Record<string, unknown>): string {
+  const direct = data.comment ?? data.content ?? data.text;
+  if (typeof direct === 'string' && direct.trim()) return direct.trim();
+  const pieces = data.pieces;
+  if (Array.isArray(pieces)) {
+    const joined = pieces.map((piece) => {
+      if (!piece || typeof piece !== 'object') return '';
+      const record = piece as { string?: unknown; text?: unknown };
+      return typeof record.string === 'string' ? record.string : typeof record.text === 'string' ? record.text : '';
+    }).join('');
+    if (joined.trim()) return joined.trim();
+  }
+  return '';
+}
+
+function readHandle(data: Record<string, unknown>): string {
+  const user = data.user as Record<string, unknown> | undefined;
+  const candidates = [data.uniqueId, data.displayId, user?.uniqueId, user?.displayId, user?.display_id];
+  for (const value of candidates) {
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  return 'anónimo';
+}
+
 function pictureUrl(value: unknown): string | undefined {
   if (typeof value === 'string' && value.trim()) return value;
   if (Array.isArray(value)) {
@@ -324,13 +348,14 @@ export async function GET(req: NextRequest) {
           });
 
         tiktokConnection.on('chat', (data: Record<string, unknown>) => {
-          const user = data.user as { displayId?: string; nickname?: string } | undefined;
-          const commentText = String(data.comment || data.content || data.text || '').trim();
+          const user = data.user as { nickname?: string } | undefined;
+          const handle = readHandle(data);
+          const commentText = readComment(data);
           sendEvent({
             type: 'chat',
             id: String(data.msgId || `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`),
-            uniqueId: String(data.uniqueId || user?.displayId || 'anónimo'),
-            nickname: String(data.nickname || user?.nickname || data.uniqueId || 'Anónimo'),
+            uniqueId: handle,
+            nickname: String(data.nickname || user?.nickname || handle),
             comment: commentText,
             profilePictureUrl: pictureUrl(data.profilePictureUrl || (data.userDetails as { profilePictureUrls?: unknown } | undefined)?.profilePictureUrls),
             timestamp: Date.now(),

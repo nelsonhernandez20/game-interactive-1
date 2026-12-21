@@ -34,8 +34,8 @@ const KEY_LABEL: Record<GameKey, string> = {
 const LEVEL_PICK_MS = 20_000;
 const FREE_HANDLES = new Set(['alek.45462']);
 
-function handleOf(uniqueId: string): string {
-  return uniqueId.replace(/^@/, '').trim().toLowerCase();
+function handleOf(value: string): string {
+  return value.replace(/^@/, '').trim().toLowerCase().replace(/[·・．]/g, '.');
 }
 
 type LevelPick = {
@@ -77,7 +77,7 @@ export default function LiveDesk() {
   const [lastTap, setLastTap] = useState('');
   const [levelNote, setLevelNote] = useState('');
   const [levelPick, setLevelPick] = useState<LevelPick | null>(null);
-  const [bands, setBands] = useState({ top: 120, bottom: 120 });
+  const [chatLine, setChatLine] = useState('');
   const [setupOpen, setSetupOpen] = useState(false);
   const [tools, setTools] = useState(false);
   const [simName, setSimName] = useState('Prueba');
@@ -85,7 +85,6 @@ export default function LiveDesk() {
   const [simNote, setSimNote] = useState('');
   const levelPickRef = useRef<LevelPick | null>(null);
   const levelTimer = useRef<number | null>(null);
-  const playfieldRef = useRef<HTMLDivElement>(null);
 
   const commit = useCallback((next: ControlState) => {
     controlRef.current = next;
@@ -120,19 +119,21 @@ export default function LiveDesk() {
   }, []);
 
   const onChat = useCallback((event: ChatEvent) => {
+    const who = event.nickname || event.uniqueId;
+    setChatLine(`${who}: ${event.comment}`);
     const pick = levelPickRef.current;
     const chosen = levelNumber(event.comment);
     if (pick && event.uniqueId === pick.uniqueId && Date.now() < pick.endsAt && chosen) {
       rememberPick(null);
-      openLevel(event.nickname || event.uniqueId, chosen);
+      openLevel(who, chosen);
       return;
     }
     const gameKey = letterToKey(event.comment);
-    const handle = handleOf(event.uniqueId);
-    const listedFree = FREE_HANDLES.has(handle);
-    const playsFree = listedFree || (Boolean(hostRef.current) && handle === hostRef.current);
+    const handles = [handleOf(event.uniqueId), handleOf(event.nickname)];
+    const listedFree = handles.some((handle) => FREE_HANDLES.has(handle));
+    const playsFree = listedFree || handles.some((handle) => Boolean(hostRef.current) && handle === hostRef.current);
     if (listedFree && chosen) {
-      openLevel(event.nickname || event.uniqueId, chosen);
+      openLevel(who, chosen);
       return;
     }
     if (playsFree && gameKey) {
@@ -295,31 +296,6 @@ export default function LiveDesk() {
   }, []);
 
   useEffect(() => {
-    const field = playfieldRef.current;
-    if (!field) return;
-    const measure = () => {
-      const canvas = playerRef.current?.shadowRoot?.querySelector('canvas');
-      const fieldRect = field.getBoundingClientRect();
-      if (!canvas || fieldRect.height < 10) return;
-      const rect = canvas.getBoundingClientRect();
-      const scale = Math.min(rect.width / 750, rect.height / 600);
-      const contentH = 600 * scale;
-      const contentTop = rect.top + (rect.height - contentH) / 2;
-      const top = Math.max(0, Math.round(contentTop - fieldRect.top));
-      const bottom = Math.max(0, Math.round(fieldRect.bottom - (contentTop + contentH)));
-      setBands((prev) => (prev.top === top && prev.bottom === bottom ? prev : { top, bottom }));
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(field);
-    const timer = window.setInterval(measure, 400);
-    return () => {
-      observer.disconnect();
-      window.clearInterval(timer);
-    };
-  }, []);
-
-  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!event.isTrusted || event.repeat || isTypingTarget(event.target)) return;
       const gameKey = physicalToGameKey(event);
@@ -388,9 +364,9 @@ export default function LiveDesk() {
 
   return (
     <div className={tools ? 'app tools' : 'app'}>
-      <div className="playfield" ref={playfieldRef}>
+      <div className="playfield">
       <PuffleStage playerRef={playerRef} />
-      <div className={bands.top < 110 ? 'band band-top compact' : 'band band-top'} style={{ height: bands.top }}>
+      <div className="rules">
         <p className="band-copy">
           <span className="gift" aria-hidden>🌹</span>
           Una rosa te da 10 segundos para controlar el juego.
@@ -400,6 +376,8 @@ export default function LiveDesk() {
           <span>D ➡️ derecha</span>
           <span>V 💥 disparar</span>
         </div>
+        {chatLine ? <p className="band-live">{chatLine}</p> : null}
+        {lastTap ? <p className="band-live">{lastTap}</p> : null}
         {control.active ? (
           <div className="turn-card">
             {control.active.profilePictureUrl ? (
@@ -410,7 +388,6 @@ export default function LiveDesk() {
             )}
             <div>
               <div className="who">{control.active.nickname}</div>
-              {lastTap ? <div className="hint">{lastTap}</div> : null}
             </div>
             <div className="timer">{remaining}</div>
           </div>
@@ -420,8 +397,6 @@ export default function LiveDesk() {
             En espera: {control.queue.map((entry) => `${entry.nickname} ${entry.seconds}s`).join(' · ')}
           </div>
         ) : null}
-      </div>
-      <div className={bands.bottom < 110 ? 'band band-bottom compact' : 'band band-bottom'} style={{ height: bands.bottom }}>
         <p className="band-copy">
           <MiniHeartGift />
           Un mini corazón y luego un número abre ese nivel.
