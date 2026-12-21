@@ -23,7 +23,7 @@ export function isTypingTarget(target: EventTarget | null): boolean {
 
 /** Un mensaje del chat es un toque si, ya sin signos, es a, d o v. */
 export function letterToKey(comment: string): GameKey | null {
-  const text = comment.trim().toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+  const text = comment.trim().toLowerCase().replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, '');
   if (text === 'v') return 'Space';
   if (text === 'a') return 'ArrowLeft';
   if (text === 'd') return 'ArrowRight';
