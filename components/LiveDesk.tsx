@@ -1,14 +1,14 @@
 'use client';
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
-import PuffleStage from '@/components/PuffleStage';
+import PuffleStage from './PuffleStage';
 import {
   ControlState,
   EMPTY_CONTROL,
   expireIfNeeded,
   grantRoses,
   secondsLeft,
-} from '@/lib/controlQueue';
+} from '../lib/controlQueue';
 import {
   GameKey,
   LEVEL_EXIT,
@@ -20,8 +20,8 @@ import {
   letterToKey,
   physicalToGameKey,
   tapKey,
-} from '@/lib/gameInput';
-import type { ChatEvent, GiftEvent, TikTokLiveEvent } from '@/types/tiktok';
+} from '../lib/gameInput';
+import type { ChatEvent, GiftEvent, TikTokLiveEvent } from '../types/tiktok';
 
 type LinkStatus = 'disconnected' | 'connecting' | 'connected' | 'error' | 'ended';
 

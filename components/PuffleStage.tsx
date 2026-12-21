@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import type { RufflePlayerElement } from '@/types/ruffle';
+import type { RufflePlayerElement } from '../types/ruffle';
 
 const RUFFLE_CONFIG = {
   publicPath: '/ruffle/',

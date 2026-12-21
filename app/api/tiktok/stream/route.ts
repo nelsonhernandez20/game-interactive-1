@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { WebcastPushConnection } from 'tiktok-live-connector/legacy';
 import { RouteConfig, SignConfig } from 'tiktok-live-connector';
-import { TikTokLiveEvent } from '@/types/tiktok';
+import { TikTokLiveEvent } from '../../../../types/tiktok';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
