@@ -143,37 +143,44 @@ button, input {
 }
 
 .board {
-  width: min(86vw, 52dvh, 420px);
+  width: min(88vw, 54dvh, 440px);
   aspect-ratio: 1;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+  grid-template-rows: repeat(3, 1fr);
+  background-image:
+    linear-gradient(#f4fbff, #f4fbff),
+    linear-gradient(#f4fbff, #f4fbff),
+    linear-gradient(#f4fbff, #f4fbff),
+    linear-gradient(#f4fbff, #f4fbff);
+  background-size: 8px 100%, 8px 100%, 100% 8px, 100% 8px;
+  background-position: 33.333% 0, 66.666% 0, 0 33.333%, 0 66.666%;
+  background-repeat: no-repeat;
 }
 
 .cell {
   display: grid;
   place-items: center;
-  border-radius: 18px;
-  background: #102033;
-}
-
-.slot {
-  font-size: clamp(28px, 8vw, 42px);
-  font-weight: 800;
-  color: rgba(244, 251, 255, 0.38);
 }
 
 .mark {
-  font-size: clamp(40px, 12vw, 68px);
-  font-weight: 800;
+  font-size: clamp(64px, 18vw, 108px);
+  font-weight: 500;
   line-height: 1;
 }
 
 .mark.o { color: #7fd4ff; }
 .mark.x { color: #ff8d8d; }
 
+.who-plays {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  text-align: center;
+}
+
 .keypad {
-  width: 132px;
+  width: 108px;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 4px;

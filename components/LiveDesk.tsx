@@ -331,22 +331,22 @@ export default function LiveDesk() {
         <div className="scoreboard" aria-label="Marcador del directo">
           <div>
             <b>{score.ia}</b>
-            <span>IA</span>
+            <span>IA · ✕</span>
           </div>
           <div>
             <b>{score.humanos}</b>
-            <span>Humanos</span>
+            <span>Humanos · ○</span>
           </div>
         </div>
         <div className="board" aria-label="Tablero de la vieja">
           {board.map((cell, index) => (
-            <div className={`cell ${cell ? 'taken' : ''}`} key={index}>
+            <div className="cell" key={index}>
               {cell === 'O' ? <span className="mark o">○</span> : null}
               {cell === 'X' ? <span className="mark x">✕</span> : null}
-              {cell === null ? <span className="slot">{index + 1}</span> : null}
             </div>
           ))}
         </div>
+        <p className="who-plays">Ustedes son el círculo ○. La máquina pone la X.</p>
         <div className="keypad" aria-hidden>
           {Array.from({ length: 9 }, (_, index) => (
             <span key={index}>{index + 1}</span>
