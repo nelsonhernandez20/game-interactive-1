@@ -64,7 +64,9 @@ export default function LiveDesk() {
 
   const [username, setUsername] = useState('');
   const [status, setStatus] = useState<LinkStatus>('disconnected');
-  const [statusMessage, setStatusMessage] = useState('Desconectado. El signer es el de readtick, en el puerto 8080.');
+  const [statusMessage, setStatusMessage] = useState('Desconectado del directo.');
+  const [signerLine, setSignerLine] = useState('Revisando el servidor de firmas...');
+  const hostRef = useRef('');
   const [control, setControl] = useState<ControlState>(EMPTY_CONTROL);
   const [now, setNow] = useState(() => Date.now());
   const [lastTap, setLastTap] = useState('');
@@ -90,8 +92,8 @@ export default function LiveDesk() {
     return Boolean(active && Date.now() < active.endsAt);
   }, []);
 
-  const press = useCallback((gameKey: GameKey, who?: string) => {
-    if (!turnIsOpen()) return;
+  const press = useCallback((gameKey: GameKey, who?: string, free = false) => {
+    if (!free && !turnIsOpen()) return;
     tapKey(playerRef.current, gameKey);
     setLastTap(who ? `${who} pulsó ${KEY_LABEL[gameKey]}` : `Tecla ${KEY_LABEL[gameKey]}`);
   }, [turnIsOpen]);
@@ -120,10 +122,16 @@ export default function LiveDesk() {
       openLevel(event.nickname || event.uniqueId, chosen);
       return;
     }
+    const gameKey = letterToKey(event.comment);
+    const fromHost = Boolean(hostRef.current)
+      && event.uniqueId.replace(/^@/, '').trim().toLowerCase() === hostRef.current;
+    if (fromHost && gameKey) {
+      press(gameKey, event.nickname, true);
+      return;
+    }
     const active = controlRef.current.active;
     if (!active || event.uniqueId !== active.uniqueId) return;
     if (Date.now() >= active.endsAt) return;
-    const gameKey = letterToKey(event.comment);
     if (!gameKey) return;
     press(gameKey, event.nickname);
   }, [openLevel, press, rememberPick]);
@@ -183,6 +191,7 @@ export default function LiveDesk() {
   const connect = useCallback(async (user: string) => {
     const clean = user.trim().replace(/^@/, '');
     if (!clean) return;
+    hostRef.current = clean.toLowerCase();
     const ticket = generation.current + 1;
     generation.current = ticket;
     aliveRef.current = false;
@@ -248,6 +257,31 @@ export default function LiveDesk() {
   }, [status]);
 
   useEffect(() => {
+    let gone = false;
+    fetch('/api/tiktok/health')
+      .then(async (res) => {
+        const data = await res.json().catch(() => null) as { ok?: boolean; url?: string } | null;
+        if (gone) return;
+        const host = typeof data?.url === 'string' ? data.url.replace(/^https?:\/\//, '').replace(/\/$/, '') : '';
+        if (res.ok && data?.ok && host && !host.includes('localhost') && !host.includes('127.0.0.1')) {
+          setSignerLine(`Firmas conectadas a ${host}.`);
+          return;
+        }
+        if (res.ok && data?.ok) {
+          setSignerLine('Firmas en modo local.');
+          return;
+        }
+        setSignerLine('Firmas: el servidor no responde.');
+      })
+      .catch(() => {
+        if (!gone) setSignerLine('Firmas: no se pudo comprobar.');
+      });
+    return () => {
+      gone = true;
+    };
+  }, []);
+
+  useEffect(() => {
     const field = playfieldRef.current;
     if (!field) return;
     const measure = () => {
@@ -302,17 +336,20 @@ export default function LiveDesk() {
     const nickname = simName.trim() || 'Prueba';
     const uniqueId = `sim:${nickname.toLowerCase()}`;
     const pick = levelPickRef.current;
+    const hostName = username.trim().replace(/^@/, '').toLowerCase();
+    const asHost = Boolean(hostName) && nickname.toLowerCase() === hostName;
     const choosing = Boolean(pick && pick.uniqueId === uniqueId && Date.now() < pick.endsAt);
     const active = controlRef.current.active;
     const playing = Boolean(active && active.uniqueId === uniqueId && Date.now() < active.endsAt);
-    if (!choosing && !playing) {
+    if (!choosing && !playing && !asHost) {
       setSimNote('Sin rosa no se juega. Un mini corazón y después un número cambia el nivel.');
       return;
     }
+    if (asHost) hostRef.current = hostName;
     onChat({
       type: 'chat',
       id: `sim-${Date.now()}`,
-      uniqueId,
+      uniqueId: asHost ? hostName : uniqueId,
       nickname,
       comment: raw,
       timestamp: Date.now(),
@@ -400,6 +437,7 @@ export default function LiveDesk() {
             <button className="ghost" type="button" onClick={() => setSetupOpen(false)}>Ocultar</button>
           </div>
           <p className="status-line">{statusMessage}</p>
+          <p className="status-line">{signerLine}</p>
         </form>
       ) : (
         <button
