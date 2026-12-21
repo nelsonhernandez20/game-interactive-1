@@ -214,8 +214,10 @@ export default function LiveDesk() {
     };
     source.onerror = () => {
       if (!aliveRef.current || generation.current !== ticket) return;
+      if (source.readyState === EventSource.CONNECTING) return;
       setStatus('error');
-      setStatusMessage('Se cortó la conexión con el servidor. Reintentando...');
+      setStatusMessage('Se cortó la página del juego. Ábrela de nuevo y vuelve a conectar.');
+      setSetupOpen(true);
     };
   }, [closeSource, onLiveEvent]);
 
@@ -254,6 +256,7 @@ export default function LiveDesk() {
 
   useEffect(() => {
     if (status === 'connected') setSetupOpen(false);
+    if (status === 'error' || status === 'ended') setSetupOpen(true);
   }, [status]);
 
   useEffect(() => {

@@ -387,12 +387,18 @@ export async function GET(req: NextRequest) {
           });
         });
 
-        tiktokConnection.on('error', (err: { message?: string }) => {
-          console.error('TikTok connection error:', err);
+        tiktokConnection.on('error', (err: { message?: string; info?: string; exception?: { message?: string } }) => {
+          const info = typeof err?.info === 'string' ? err.info : '';
+          const detail = err?.exception?.message || err?.message || '';
+          const text = [info, detail].filter(Boolean).join(': ') || 'Error en la conexión con TikTok';
+          console.error('TikTok connection error:', text);
+          // Un mensaje mal decodificado no tumba el directo. El socket sigue abierto.
+          const keepsLive = /decoded data|decoding failed|websocket data/i.test(info);
+          if (keepsLive) return;
           sendEvent({
             type: 'status',
             status: 'error',
-            message: err?.message || 'Error en la conexión con TikTok',
+            message: text,
             timestamp: Date.now(),
           });
         });
