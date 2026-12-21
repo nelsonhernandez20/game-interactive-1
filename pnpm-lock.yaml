@@ -23,7 +23,6 @@ importers:
       tiktok-live-connector:
         specifier: ^2.5.0
         version: 2.6.0
-    devDependencies:
       '@types/node':
         specifier: ^20.17.0
         version: 20.19.43
