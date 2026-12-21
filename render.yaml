@@ -1,0 +1,37 @@
+# Dos servicios nuevos, distintos de readtik-web y readtik-signer.
+# Después del deploy:
+# 1. Copia la URL pública de puffle-signer
+# 2. En puffle-web → Environment → TIKTOK_SIGN_SERVER_URL = esa URL, sin barra final
+# 3. Redeploy de puffle-web
+
+services:
+  - type: web
+    name: puffle-web
+    runtime: node
+    plan: free
+    region: ohio
+    buildCommand: corepack enable && corepack prepare pnpm@9.15.9 --activate && pnpm install --frozen-lockfile && pnpm build
+    startCommand: pnpm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: NODE_ENV
+        value: production
+      - key: TIKTOK_SIGN_SERVER_URL
+        sync: false
+
+  - type: web
+    name: puffle-signer
+    runtime: node
+    plan: free
+    region: ohio
+    rootDir: signer
+    buildCommand: npm ci || npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: NODE_ENV
+        value: production
