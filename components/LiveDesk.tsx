@@ -1,7 +1,6 @@
 'use client';
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
-import PuffleStage from './PuffleStage';
 import {
   ControlState,
   EMPTY_CONTROL,
@@ -9,47 +8,28 @@ import {
   grantRoses,
   secondsLeft,
 } from '../lib/controlQueue';
+import { isRoseGift } from '../lib/gameInput';
 import {
-  GameKey,
-  LEVEL_EXIT,
-  LEVEL_SLOTS,
-  clickStage,
-  isLevelGift,
-  isRoseGift,
-  isTypingTarget,
-  letterToKey,
-  physicalToGameKey,
-  tapKey,
-} from '../lib/gameInput';
+  Board,
+  aiMove,
+  cellFromComment,
+  emptyBoard,
+  isDraw,
+  winnerOf,
+} from '../lib/vieja';
 import type { ChatEvent, GiftEvent, TikTokLiveEvent } from '../types/tiktok';
 
 type LinkStatus = 'disconnected' | 'connecting' | 'connected' | 'error' | 'ended';
 
-const KEY_LABEL: Record<GameKey, string> = {
-  Space: 'V',
-  ArrowLeft: 'A',
-  ArrowRight: 'D',
-};
-
-const LEVEL_PICK_MS = 20_000;
 const FREE_HANDLES = new Set(['alek.45462']);
+
+type Hero = {
+  nickname: string;
+  profilePictureUrl?: string;
+};
 
 function handleOf(value: string): string {
   return value.replace(/^@/, '').trim().toLowerCase().replace(/[·・．]/g, '.');
-}
-
-type LevelPick = {
-  uniqueId: string;
-  nickname: string;
-  endsAt: number;
-};
-
-function levelNumber(comment: string): number | null {
-  const text = comment.trim();
-  if (!/^\d{1,2}$/.test(text)) return null;
-  const value = Number(text);
-  if (value < 1 || value > LEVEL_SLOTS.length) return null;
-  return value;
 }
 
 function playerFrom(event: { uniqueId: string; nickname: string; profilePictureUrl?: string }) {
@@ -61,11 +41,13 @@ function playerFrom(event: { uniqueId: string; nickname: string; profilePictureU
 }
 
 export default function LiveDesk() {
-  const playerRef = useRef<HTMLElement | null>(null);
   const controlRef = useRef<ControlState>(EMPTY_CONTROL);
   const sourceRef = useRef<EventSource | null>(null);
   const aliveRef = useRef(false);
   const seenGifts = useRef(new Set<string>());
+  const boardRef = useRef<Board>(emptyBoard());
+  const lockRef = useRef(false);
+  const roundTimer = useRef<number | null>(null);
 
   const [username, setUsername] = useState('');
   const [status, setStatus] = useState<LinkStatus>('disconnected');
@@ -74,78 +56,98 @@ export default function LiveDesk() {
   const hostRef = useRef('');
   const [control, setControl] = useState<ControlState>(EMPTY_CONTROL);
   const [now, setNow] = useState(() => Date.now());
-  const [lastTap, setLastTap] = useState('');
-  const [levelNote, setLevelNote] = useState('');
-  const [levelPick, setLevelPick] = useState<LevelPick | null>(null);
   const [chatLine, setChatLine] = useState('');
+  const [note, setNote] = useState('Escribe el número de la casilla.');
+  const [board, setBoard] = useState<Board>(emptyBoard);
+  const [score, setScore] = useState({ ia: 0, humanos: 0 });
+  const [hero, setHero] = useState<Hero | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
   const [tools, setTools] = useState(false);
-  const [simName, setSimName] = useState('Prueba');
-  const [simLetter, setSimLetter] = useState('v');
+  const [simName, setSimName] = useState('alek.45462');
+  const [simLetter, setSimLetter] = useState('5');
   const [simNote, setSimNote] = useState('');
-  const levelPickRef = useRef<LevelPick | null>(null);
-  const levelTimer = useRef<number | null>(null);
 
   const commit = useCallback((next: ControlState) => {
     controlRef.current = next;
     setControl(next);
   }, []);
 
-  const turnIsOpen = useCallback(() => {
+  const showBoard = useCallback((next: Board) => {
+    boardRef.current = next;
+    setBoard(next);
+  }, []);
+
+  const finishRound = useCallback((next: Board, result: 'O' | 'X' | 'draw', heroNext: Hero | null) => {
+    showBoard(next);
+    lockRef.current = true;
+    if (result === 'O') {
+      setScore((current) => ({ ...current, humanos: current.humanos + 1 }));
+      setHero(heroNext);
+      setNote(`${heroNext?.nickname || 'Humanos'} ganó esta partida.`);
+    } else if (result === 'X') {
+      setScore((current) => ({ ...current, ia: current.ia + 1 }));
+      setHero(null);
+      setNote('Ganó la IA.');
+    } else {
+      setHero(null);
+      setNote('Empate. El marcador sigue igual.');
+    }
+    if (roundTimer.current) window.clearTimeout(roundTimer.current);
+    roundTimer.current = window.setTimeout(() => {
+      showBoard(emptyBoard());
+      setHero(null);
+      lockRef.current = false;
+      setNote('Escribe el número de la casilla.');
+    }, 3200);
+  }, [showBoard]);
+
+  const canPlay = useCallback((event: ChatEvent) => {
+    const handles = [handleOf(event.uniqueId), handleOf(event.nickname)];
+    const playsFree = handles.some((handle) => FREE_HANDLES.has(handle))
+      || handles.some((handle) => Boolean(hostRef.current) && handle === hostRef.current);
     const active = controlRef.current.active;
-    return Boolean(active && Date.now() < active.endsAt);
-  }, []);
-
-  const press = useCallback((gameKey: GameKey, who?: string, free = false) => {
-    if (!free && !turnIsOpen()) return;
-    tapKey(playerRef.current, gameKey);
-    setLastTap(who ? `${who} pulsó ${KEY_LABEL[gameKey]}` : `Tecla ${KEY_LABEL[gameKey]}`);
-  }, [turnIsOpen]);
-
-  const rememberPick = useCallback((pick: LevelPick | null) => {
-    levelPickRef.current = pick;
-    setLevelPick(pick);
-  }, []);
-
-  const openLevel = useCallback((nickname: string, level: number) => {
-    const slot = LEVEL_SLOTS[level - 1];
-    if (!slot) return;
-    setLevelNote(`${nickname} → nivel ${level}`);
-    clickStage(playerRef.current, LEVEL_EXIT.x, LEVEL_EXIT.y);
-    if (levelTimer.current) window.clearTimeout(levelTimer.current);
-    levelTimer.current = window.setTimeout(() => {
-      clickStage(playerRef.current, slot.x, slot.y);
-    }, 900);
+    const turnOpen = Boolean(active && Date.now() < active.endsAt);
+    if (turnOpen && active) {
+      return event.uniqueId === active.uniqueId || handles.includes(handleOf(active.uniqueId));
+    }
+    return playsFree;
   }, []);
 
   const onChat = useCallback((event: ChatEvent) => {
     const who = event.nickname || event.uniqueId;
     setChatLine(`${who}: ${event.comment}`);
-    const pick = levelPickRef.current;
-    const chosen = levelNumber(event.comment);
-    if (pick && event.uniqueId === pick.uniqueId && Date.now() < pick.endsAt && chosen) {
-      rememberPick(null);
-      openLevel(who, chosen);
+    const cell = cellFromComment(event.comment);
+    if (cell === null || !canPlay(event) || lockRef.current) return;
+    const next = boardRef.current.slice();
+    if (next[cell]) {
+      setNote('Esa casilla está ocupada.');
       return;
     }
-    const gameKey = letterToKey(event.comment);
-    const handles = [handleOf(event.uniqueId), handleOf(event.nickname)];
-    const listedFree = handles.some((handle) => FREE_HANDLES.has(handle));
-    const playsFree = listedFree || handles.some((handle) => Boolean(hostRef.current) && handle === hostRef.current);
-    if (listedFree && chosen) {
-      openLevel(who, chosen);
+    next[cell] = 'O';
+    if (winnerOf(next) === 'O') {
+      finishRound(next, 'O', {
+        nickname: who,
+        profilePictureUrl: event.profilePictureUrl,
+      });
       return;
     }
-    if (playsFree && gameKey) {
-      press(gameKey, event.nickname, true);
+    if (isDraw(next)) {
+      finishRound(next, 'draw', null);
       return;
     }
-    const active = controlRef.current.active;
-    if (!active || event.uniqueId !== active.uniqueId) return;
-    if (Date.now() >= active.endsAt) return;
-    if (!gameKey) return;
-    press(gameKey, event.nickname);
-  }, [openLevel, press, rememberPick]);
+    const answer = aiMove(next);
+    if (answer !== null) next[answer] = 'X';
+    if (winnerOf(next) === 'X') {
+      finishRound(next, 'X', null);
+      return;
+    }
+    if (isDraw(next)) {
+      finishRound(next, 'draw', null);
+      return;
+    }
+    showBoard(next);
+    setNote(`${who} jugó en ${cell + 1}.`);
+  }, [canPlay, finishRound, showBoard]);
 
   const onGift = useCallback((event: GiftEvent) => {
     if (!event.repeatEnd) return;
@@ -153,18 +155,8 @@ export default function LiveDesk() {
     if (isRoseGift(event.giftName, event.giftId)) {
       seenGifts.current.add(event.id);
       commit(grantRoses(controlRef.current, playerFrom(event), event.repeatCount || 1, Date.now()));
-      return;
     }
-    if (isLevelGift(event.giftName, event.giftId)) {
-      seenGifts.current.add(event.id);
-      rememberPick({
-        uniqueId: event.uniqueId,
-        nickname: event.nickname || event.uniqueId,
-        endsAt: Date.now() + LEVEL_PICK_MS,
-      });
-      setLevelNote('');
-    }
-  }, [commit, rememberPick]);
+  }, [commit]);
 
   const onLiveEvent = useCallback((event: TikTokLiveEvent) => {
     if (event.type === 'status') {
@@ -238,17 +230,15 @@ export default function LiveDesk() {
       setNow(clock);
       const next = expireIfNeeded(controlRef.current, clock);
       if (next !== controlRef.current) commit(next);
-      const pick = levelPickRef.current;
-      if (pick && clock >= pick.endsAt) rememberPick(null);
     }, 200);
     return () => window.clearInterval(timer);
-  }, [commit, rememberPick]);
+  }, [commit]);
 
   useEffect(() => {
     return () => {
       aliveRef.current = false;
       sourceRef.current?.close();
-      if (levelTimer.current) window.clearTimeout(levelTimer.current);
+      if (roundTimer.current) window.clearTimeout(roundTimer.current);
     };
   }, []);
 
@@ -295,19 +285,6 @@ export default function LiveDesk() {
     };
   }, []);
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!event.isTrusted || event.repeat || isTypingTarget(event.target)) return;
-      const gameKey = physicalToGameKey(event);
-      if (!gameKey) return;
-      event.preventDefault();
-      event.stopPropagation();
-      press(gameKey);
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [press]);
-
   function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (status === 'connecting' || status === 'connected') disconnect(username);
@@ -324,15 +301,13 @@ export default function LiveDesk() {
   function simulateChat(raw: string) {
     const nickname = simName.trim() || 'Prueba';
     const uniqueId = `sim:${nickname.toLowerCase()}`;
-    const pick = levelPickRef.current;
     const hostName = username.trim().replace(/^@/, '').toLowerCase();
     const handle = nickname.toLowerCase();
     const asFree = FREE_HANDLES.has(handle) || (Boolean(hostName) && handle === hostName);
-    const choosing = Boolean(pick && pick.uniqueId === uniqueId && Date.now() < pick.endsAt);
     const active = controlRef.current.active;
     const playing = Boolean(active && active.uniqueId === uniqueId && Date.now() < active.endsAt);
-    if (!choosing && !playing && !asFree) {
-      setSimNote('Sin rosa no se juega. Un mini corazón y después un número cambia el nivel.');
+    if (!playing && !asFree) {
+      setSimNote('Sin rosa no se juega. Escribe un número del 1 al 9.');
       return;
     }
     if (hostName && handle === hostName) hostRef.current = hostName;
@@ -344,40 +319,45 @@ export default function LiveDesk() {
       comment: raw,
       timestamp: Date.now(),
     });
-    if (levelNumber(raw)) setSimNote(`${nickname} eligió el nivel ${raw.trim()}.`);
-    else setSimNote(letterToKey(raw) ? `${nickname} envió “${raw.trim()}”.` : 'Durante la rosa solo valen a, d o v.');
-  }
-
-  function simulateLevel() {
-    const nickname = simName.trim() || 'Prueba';
-    const uniqueId = `sim:${nickname.toLowerCase()}`;
-    rememberPick({ uniqueId, nickname, endsAt: Date.now() + LEVEL_PICK_MS });
-    setLevelNote('');
-    setSimNote(`${nickname} mandó un mini corazón. Ahora envía el número del nivel.`);
+    setSimNote(cellFromComment(raw) !== null ? `${nickname} marcó la casilla ${raw.trim()}.` : 'Solo vale un número del 1 al 9.');
   }
 
   const remaining = secondsLeft(control.active, now);
   const linked = status === 'connecting' || status === 'connected';
-  const pickLeft = levelPick
-    ? Math.min(20, Math.max(0, Math.ceil((levelPick.endsAt - now) / 1000)))
-    : 0;
 
   return (
     <div className={tools ? 'app tools' : 'app'}>
-      <div className="playfield">
-      <PuffleStage playerRef={playerRef} />
-      <div className="rules">
+      <div className="vieja">
+        <div className="scoreboard" aria-label="Marcador del directo">
+          <div>
+            <b>{score.ia}</b>
+            <span>IA</span>
+          </div>
+          <div>
+            <b>{score.humanos}</b>
+            <span>Humanos</span>
+          </div>
+        </div>
+        <div className="board" aria-label="Tablero de la vieja">
+          {board.map((cell, index) => (
+            <div className={`cell ${cell ? 'taken' : ''}`} key={index}>
+              {cell === 'O' ? <span className="mark o">○</span> : null}
+              {cell === 'X' ? <span className="mark x">✕</span> : null}
+              {cell === null ? <span className="slot">{index + 1}</span> : null}
+            </div>
+          ))}
+        </div>
+        <div className="keypad" aria-hidden>
+          {Array.from({ length: 9 }, (_, index) => (
+            <span key={index}>{index + 1}</span>
+          ))}
+        </div>
         <p className="band-copy">
           <span className="gift" aria-hidden>🌹</span>
-          Una rosa te da 10 segundos para controlar el juego.
+          Una rosa te deja jugar. Escribe el número de la casilla.
         </p>
-        <div className="symbol-row keys-row">
-          <span>A ⬅️ izquierda</span>
-          <span>D ➡️ derecha</span>
-          <span>V 💥 disparar</span>
-        </div>
+        <p className="band-note">{note}</p>
         {chatLine ? <p className="band-live">{chatLine}</p> : null}
-        {lastTap ? <p className="band-live">{lastTap}</p> : null}
         {control.active ? (
           <div className="turn-card">
             {control.active.profilePictureUrl ? (
@@ -397,17 +377,18 @@ export default function LiveDesk() {
             En espera: {control.queue.map((entry) => `${entry.nickname} ${entry.seconds}s`).join(' · ')}
           </div>
         ) : null}
-        <p className="band-copy">
-          <MiniHeartGift />
-          Un mini corazón y luego un número abre ese nivel.
-        </p>
-        {pickLeft > 0 && levelPick ? (
-          <p className="band-live">{levelPick.nickname}, escribe el número del nivel · {pickLeft}s</p>
-        ) : (
-          <p className="band-note">Solo si ese nivel está disponible.</p>
-        )}
-        {levelNote ? <p className="band-live">{levelNote}</p> : null}
-      </div>
+        {hero ? (
+          <div className="hero" role="status">
+            {hero.profilePictureUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img alt="" src={hero.profilePictureUrl} />
+            ) : (
+              <div className="avatar-fallback">{hero.nickname.slice(0, 1).toUpperCase()}</div>
+            )}
+            <p>{hero.nickname}</p>
+            <span>sumó un punto a los humanos</span>
+          </div>
+        ) : null}
       </div>
 
       {setupOpen ? (
@@ -442,32 +423,11 @@ export default function LiveDesk() {
       {tools ? <section className="sim" aria-label="Probar sin live">
         <input aria-label="Nombre de prueba" value={simName} onChange={(event) => setSimName(event.target.value)} />
         <button className="primary" type="button" onClick={() => simulateRose(1)}>Simular rosa</button>
-        <button className="ghost" type="button" onClick={() => simulateRose(3)}>3 rosas</button>
-        <button className="ghost" type="button" onClick={simulateLevel}>Mini corazón</button>
-        <input aria-label="Letra de prueba" value={simLetter} onChange={(event) => setSimLetter(event.target.value)} maxLength={8} />
-        <button className="ghost" type="button" onClick={() => simulateChat(simLetter)}>Enviar letra</button>
-        <div className="keys">
-          <button type="button" onClick={() => press('ArrowLeft')}>A</button>
-          <button type="button" onClick={() => press('ArrowRight')}>D</button>
-          <button type="button" onClick={() => press('Space')}>V</button>
-        </div>
-        <div className="sim-note">{simNote || 'Sin rosa no se juega. Mini corazón y luego un número, del 1 al 12.'}</div>
+        <input aria-label="Casilla de prueba" value={simLetter} onChange={(event) => setSimLetter(event.target.value)} maxLength={2} />
+        <button className="ghost" type="button" onClick={() => simulateChat(simLetter)}>Enviar número</button>
+        <div className="sim-note">{simNote || 'Alek juega sin rosa. Los demás necesitan una rosa y un número del 1 al 9.'}</div>
       </section> : null}
     </div>
-  );
-}
-
-function MiniHeartGift() {
-  return (
-    <svg className="gift-icon" viewBox="0 0 64 64" aria-hidden>
-      <ellipse cx="33" cy="48" rx="14" ry="12" fill="#f6c445" />
-      <rect x="14" y="30" width="11" height="24" rx="5.5" fill="#f6c445" transform="rotate(-32 19.5 42)" />
-      <rect x="36" y="22" width="11" height="28" rx="5.5" fill="#f6c445" transform="rotate(28 41.5 36)" />
-      <path
-        fill="#ff3b5c"
-        d="M32 28c-3.2-5.2-11-3.6-11 2.6 0 4.6 11 10.2 11 10.2S43 35.2 43 30.6c0-6.2-7.8-7.8-11-2.6z"
-      />
-    </svg>
   );
 }
 

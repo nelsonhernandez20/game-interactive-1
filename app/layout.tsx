@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Puffle Launch en vivo',
-  description: 'Puffle Launch controlado por regalos y chat de TikTok Live.',
+  title: 'La vieja en vivo',
+  description: 'La vieja contra la IA, jugada desde el chat de TikTok Live.',
 };
 
 export const viewport: Viewport = {

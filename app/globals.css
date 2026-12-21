@@ -104,6 +104,123 @@ button, input {
 .connect-fab.error, .connect-fab.ended { color: var(--danger); }
 .connect-fab.connecting { color: var(--ice); }
 
+.vieja {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: max(12px, env(safe-area-inset-top)) 14px 16px;
+  overflow: hidden;
+}
+
+.scoreboard {
+  width: min(92vw, 420px);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.scoreboard div {
+  background: #102033;
+  border-radius: 16px;
+  text-align: center;
+  padding: 8px 6px 10px;
+}
+
+.scoreboard b {
+  display: block;
+  font-size: 42px;
+  line-height: 1;
+}
+
+.scoreboard span {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.board {
+  width: min(86vw, 52dvh, 420px);
+  aspect-ratio: 1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.cell {
+  display: grid;
+  place-items: center;
+  border-radius: 18px;
+  background: #102033;
+}
+
+.slot {
+  font-size: clamp(28px, 8vw, 42px);
+  font-weight: 800;
+  color: rgba(244, 251, 255, 0.38);
+}
+
+.mark {
+  font-size: clamp(40px, 12vw, 68px);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.mark.o { color: #7fd4ff; }
+.mark.x { color: #ff8d8d; }
+
+.keypad {
+  width: 132px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.keypad span {
+  display: grid;
+  place-items: center;
+  height: 28px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.hero {
+  position: fixed;
+  inset: 0;
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: rgba(0, 0, 0, 0.78);
+  text-align: center;
+}
+
+.hero img, .hero .avatar-fallback {
+  width: 148px;
+  height: 148px;
+  border-radius: 50%;
+  object-fit: cover;
+  font-size: 64px;
+}
+
+.hero p {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 800;
+}
+
+.hero span {
+  color: var(--ice);
+  font-weight: 700;
+}
+
 .playfield {
   position: relative;
   flex: 1;
