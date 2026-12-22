@@ -271,8 +271,8 @@ export default function LiveDesk() {
           </span>
         </div>
         <p className="band-copy">
-          Chat: <strong>!pc</strong> perro · <strong>!sc</strong> soda · Regalo = entrega · <strong>🌹</strong> = premium
-          (!px · !burg · !ram).
+          Chat: <strong>pc</strong> perro · <strong>sc</strong> soda · Regalo = entrega · <strong>🌹</strong> = premium
+          (px · burg · ram; sin necesidad de !).
         </p>
         <p className="band-note">{note}</p>
         {chatLine ? <p className="band-live">{chatLine}</p> : null}

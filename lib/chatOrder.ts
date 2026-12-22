@@ -22,18 +22,29 @@ const ALIASES: Record<string, MenuItemId> = {
 };
 
 export const CHAT_ORDER_HELP =
-  'Chat: !pc perro · !sc soda · !px completo · !burg burger · !ram ramen';
+  'Chat: pc perro · sc soda · px completo · burg burger · ram ramen (¡ o ! opcional)';
+
+function normalizeCommandToken(raw: string): string {
+  return raw
+    .replace(/^[@!?¡¿]+/g, '')
+    .replace(/[!?.…,;:]+$/g, '')
+    .trim();
+}
 
 export function parseChatOrder(comment: string): MenuItemId | null {
   const cleaned = comment
     .trim()
     .toLowerCase()
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/^[@!?¡]+/, '');
-  const token = cleaned.split(/\s+/)[0]?.replace(/^!/, '');
-  if (!token) return null;
-  return ALIASES[token] ?? null;
+    .replace(/[\u0300-\u036f]/g, '');
+
+  for (const word of cleaned.split(/\s+/)) {
+    const token = normalizeCommandToken(word);
+    if (!token) continue;
+    const hit = ALIASES[token];
+    if (hit) return hit;
+  }
+  return null;
 }
 
 export function deliveryFromChat(event: ChatEvent, itemId: MenuItemId): DeliveryClip {
