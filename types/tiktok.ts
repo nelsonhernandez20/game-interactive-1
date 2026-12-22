@@ -23,6 +23,26 @@ export interface GiftEvent {
   timestamp: number;
 }
 
+export interface JoinEvent {
+  type: 'join';
+  id: string;
+  uniqueId: string;
+  nickname: string;
+  profilePictureUrl?: string;
+  timestamp: number;
+}
+
+export interface LikeEvent {
+  type: 'like';
+  id: string;
+  uniqueId: string;
+  nickname: string;
+  profilePictureUrl?: string;
+  likeCount: number;
+  totalLikeCount?: number;
+  timestamp: number;
+}
+
 export interface StatusEvent {
   type: 'status';
   status: 'disconnected' | 'connecting' | 'connected' | 'error' | 'ended';
@@ -31,4 +51,4 @@ export interface StatusEvent {
   timestamp: number;
 }
 
-export type TikTokLiveEvent = ChatEvent | GiftEvent | StatusEvent;
+export type TikTokLiveEvent = ChatEvent | GiftEvent | JoinEvent | LikeEvent | StatusEvent;

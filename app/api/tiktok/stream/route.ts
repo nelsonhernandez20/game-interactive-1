@@ -348,6 +348,40 @@ export async function GET(req: NextRequest) {
             });
           });
 
+        tiktokConnection.on('member', (data: Record<string, unknown>) => {
+          const user = data.user as { nickname?: string; displayId?: string } | undefined;
+          const handle = readHandle(data);
+          sendEvent({
+            type: 'join',
+            id: String(data.msgId || `join-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`),
+            uniqueId: handle,
+            nickname: String(data.nickname || user?.nickname || handle),
+            profilePictureUrl:
+              profileFromLivePayload(data) ||
+              pictureUrl(
+                data.profilePictureUrl ||
+                  (data.userDetails as { profilePictureUrls?: unknown } | undefined)?.profilePictureUrls,
+              ),
+            timestamp: Date.now(),
+          });
+        });
+
+        tiktokConnection.on('like', (data: Record<string, unknown>) => {
+          const user = data.user as { nickname?: string; displayId?: string } | undefined;
+          const handle = readHandle(data);
+          const likeCount = Number(data.likeCount ?? data.count ?? 1);
+          sendEvent({
+            type: 'like',
+            id: String(data.msgId || `like-${Date.now()}-${likeCount}`),
+            uniqueId: handle,
+            nickname: String(data.nickname || user?.nickname || handle),
+            profilePictureUrl: profileFromLivePayload(data),
+            likeCount: likeCount > 0 ? likeCount : 1,
+            totalLikeCount: Number(data.totalLikeCount ?? data.total) || undefined,
+            timestamp: Date.now(),
+          });
+        });
+
         tiktokConnection.on('chat', (data: Record<string, unknown>) => {
           const user = data.user as { nickname?: string } | undefined;
           const handle = readHandle(data);

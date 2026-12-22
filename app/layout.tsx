@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Perrería en vivo',
-  description: 'Arma hot dogs en 3D mientras TikTok Live dispara animaciones con regalos.',
+  title: 'Chainsaw Clash · Livecade',
+  description: 'Arena interactiva para TikTok Live: viewers, likes y regalos disparan blobs con motosierras.',
 };
 
 export const viewport: Viewport = {
