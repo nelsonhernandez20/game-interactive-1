@@ -583,7 +583,7 @@ button, input {
   top: 48%;
   transform: translateY(-50%);
   z-index: 4;
-  width: min(62vw, 480px);
+  width: min(58vw, 420px);
   pointer-events: none;
 }
 
@@ -633,27 +633,19 @@ button, input {
   line-height: 1.35;
 }
 
-.cart-menu-cmd-line {
-  grid-column: 1 / -1;
-  margin: 4px 0 0;
-  font-size: 15px;
-  font-weight: 700;
-  opacity: 0.9;
-}
-
 .cart-menu-cmd,
 .cart-menu-board code {
-  font-size: clamp(28px, 5vw, 38px);
+  font-size: clamp(18px, 3.2vw, 22px);
   font-weight: 900;
-  letter-spacing: 0.06em;
-  padding: 6px 16px;
-  border-radius: 12px;
-  background: rgba(255, 214, 10, 0.35);
-  color: #fff6a8;
-  border: 2px solid #ffd60a;
-  text-shadow: 0 1px 0 #1d3557;
+  letter-spacing: 0.05em;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: rgba(255, 214, 10, 0.28);
+  color: #ffd60a;
+  border: 1px solid rgba(255, 214, 10, 0.55);
   display: inline-block;
-  line-height: 1.1;
+  line-height: 1.2;
+  vertical-align: baseline;
   font-family: ui-monospace, 'SF Mono', Menlo, monospace;
 }
 
@@ -663,16 +655,15 @@ button, input {
 }
 
 .app.cart-app .band-copy {
-  font-size: clamp(15px, 3.2vw, 20px);
-  line-height: 1.5;
-  max-width: 42rem;
+  font-size: 13px;
+  line-height: 1.45;
+  max-width: 36rem;
 }
 
 .app.cart-app .band-copy strong {
-  font-size: clamp(20px, 4.5vw, 28px);
-  font-weight: 900;
+  font-size: clamp(16px, 3vw, 19px);
+  font-weight: 800;
   color: #ffd60a;
-  letter-spacing: 0.04em;
 }
 
 .cart-menu-board {
@@ -722,8 +713,7 @@ button, input {
 }
 
 .cart-menu-board li .cart-menu-tag {
-  grid-column: 1 / -1;
-  justify-self: start;
+  grid-column: 2;
 }
 
 .cart-menu-emoji {
@@ -746,7 +736,8 @@ button, input {
 .cart-menu-text small {
   font-size: 14px;
   opacity: 0.88;
-  margin-top: 2px;
+  margin-top: 4px;
+  line-height: 1.45;
 }
 
 .cart-menu-tag {
