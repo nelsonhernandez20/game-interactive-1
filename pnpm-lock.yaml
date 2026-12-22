@@ -14,9 +14,6 @@ importers:
       '@react-three/fiber':
         specifier: '8'
         version: 8.18.0(@types/react@18.3.33)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(three@0.188.0)
-      '@ruffle-rs/ruffle':
-        specifier: 0.8.0
-        version: 0.8.0
       '@types/node':
         specifier: ^20.17.0
         version: 20.19.43
@@ -191,9 +188,6 @@ packages:
         optional: true
       react-native:
         optional: true
-
-  '@ruffle-rs/ruffle@0.8.0':
-    resolution: {integrity: sha512-zN3i1HFjSrH0VhdUlz0c5Fd2aVqYz4pgQ4UlmmeJ/GdCcIdgIl4uWOdPwG+LoU/4JuuNAnPecjtoLbgiSTRCCw==}
 
   '@sec-ant/readable-stream@0.4.1':
     resolution: {integrity: sha512-831qok9r2t8AlxLko40y2ebgSDhenenCatLVeW/uBtnHPyhHOvG0C7TvfgecV+wHzIm5KUICgzmVpWS+IMEAeg==}
@@ -949,8 +943,6 @@ snapshots:
       react-dom: 18.3.1(react@18.3.1)
     transitivePeerDependencies:
       - '@types/react'
-
-  '@ruffle-rs/ruffle@0.8.0': {}
 
   '@sec-ant/readable-stream@0.4.1': {}
 
