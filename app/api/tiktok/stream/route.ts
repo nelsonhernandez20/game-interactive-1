@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { WebcastPushConnection } from 'tiktok-live-connector/legacy';
 import { RouteConfig, SignConfig } from 'tiktok-live-connector';
+import { profileFromLivePayload } from '../../../../lib/profilePicture';
 import { TikTokLiveEvent } from '../../../../types/tiktok';
 
 export const runtime = 'nodejs';
@@ -357,7 +358,12 @@ export async function GET(req: NextRequest) {
             uniqueId: handle,
             nickname: String(data.nickname || user?.nickname || handle),
             comment: commentText,
-            profilePictureUrl: pictureUrl(data.profilePictureUrl || (data.userDetails as { profilePictureUrls?: unknown } | undefined)?.profilePictureUrls),
+            profilePictureUrl:
+              profileFromLivePayload(data) ||
+              pictureUrl(
+                data.profilePictureUrl ||
+                  (data.userDetails as { profilePictureUrls?: unknown } | undefined)?.profilePictureUrls,
+              ),
             timestamp: Date.now(),
           });
         });
@@ -380,10 +386,12 @@ export async function GET(req: NextRequest) {
             id: `${data.msgId || Date.now()}-${data.giftId || gift?.gift_id || 'gift'}-${repeatCount}-${repeatEnd ? 'end' : 'tick'}`,
             uniqueId: String(data.uniqueId || user?.displayId || 'anónimo'),
             nickname: String(data.nickname || user?.nickname || data.uniqueId || 'Anónimo'),
-            profilePictureUrl: pictureUrl(
-              data.profilePictureUrl ||
-                (data.userDetails as { profilePictureUrls?: unknown } | undefined)?.profilePictureUrls,
-            ),
+            profilePictureUrl:
+              profileFromLivePayload(data) ||
+              pictureUrl(
+                data.profilePictureUrl ||
+                  (data.userDetails as { profilePictureUrls?: unknown } | undefined)?.profilePictureUrls,
+              ),
             giftId: (data.giftId as number | string) || gift?.gift_id || '0',
             giftName,
             diamondCount: diamondUnit * repeatCount,

@@ -1,139 +1,122 @@
 'use client';
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
-import { isRoseGift } from '../lib/gameInput';
+import CartScene from './cart/CartScene';
 import {
-  Board,
-  aiMove,
-  cellFromComment,
-  boardWithAiOpening,
-  isDraw,
-  winnerOf,
-} from '../lib/vieja';
+  deliveryFromChat,
+  formatDeliverySpeech,
+  parseChatOrder,
+  CHAT_ORDER_HELP,
+} from '../lib/chatOrder';
+import { menuItemById } from '../lib/cartMenu';
+import { deliveryFromGift, type DeliveryClip } from '../lib/deliveryFromGift';
+import { armAmbientMusicOnUserGesture, startAmbientMusic, stopAmbientMusic } from '../lib/ambientMusic';
+import { primeSpeechVoices, setSpeechEnabled, speakChatLine, speakLine } from '../lib/speech';
 import type { ChatEvent, GiftEvent, TikTokLiveEvent } from '../types/tiktok';
 
 type LinkStatus = 'disconnected' | 'connecting' | 'connected' | 'error' | 'ended';
-
-type Hero = {
-  nickname: string;
-  profilePictureUrl?: string;
-};
 
 export default function LiveDesk() {
   const sourceRef = useRef<EventSource | null>(null);
   const aliveRef = useRef(false);
   const seenGifts = useRef(new Set<string>());
-  const boardRef = useRef<Board>(boardWithAiOpening());
-  const lockRef = useRef(false);
-  const roundTimer = useRef<number | null>(null);
-
+  const seenChatOrders = useRef(new Set<string>());
+  const chatCooldown = useRef(new Map<string, number>());
+  const deliveryQueue = useRef<DeliveryClip[]>([]);
+  const deliveryPlaying = useRef(false);
   const [username, setUsername] = useState('');
   const [status, setStatus] = useState<LinkStatus>('disconnected');
   const [statusMessage, setStatusMessage] = useState('Desconectado del directo.');
   const [signerLine, setSignerLine] = useState('Revisando el servidor de firmas...');
   const [chatLine, setChatLine] = useState('');
-  const [note, setNote] = useState('La IA abrió. Escribe el número de la casilla.');
-  const [board, setBoard] = useState<Board>(boardWithAiOpening);
-  const [score, setScore] = useState({ ia: 0, humanos: 0 });
-  const [hero, setHero] = useState<Hero | null>(null);
+  const [note, setNote] = useState(CHAT_ORDER_HELP);
+  const [served, setServed] = useState(0);
+  const [delivery, setDelivery] = useState<DeliveryClip | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
-  const [tools, setTools] = useState(false);
-  const [simName, setSimName] = useState('alek.45462');
-  const [simLetter, setSimLetter] = useState('5');
-  const [simNote, setSimNote] = useState('');
+  const [voiceOn, setVoiceOn] = useState(true);
 
-  const showBoard = useCallback((next: Board) => {
-    boardRef.current = next;
-    setBoard(next);
+  const playNextDelivery = useCallback(() => {
+    const next = deliveryQueue.current.shift() ?? null;
+    if (!next) {
+      deliveryPlaying.current = false;
+      setDelivery(null);
+      setNote(CHAT_ORDER_HELP);
+      return;
+    }
+    deliveryPlaying.current = true;
+    setDelivery(next);
+    const line = formatDeliverySpeech(next);
+    setNote(line);
+    speakLine(line);
   }, []);
 
-  const finishRound = useCallback((next: Board, result: 'O' | 'X' | 'draw', heroNext: Hero | null) => {
-    showBoard(next);
-    lockRef.current = true;
-    if (result === 'O') {
-      setScore((current) => ({ ...current, humanos: current.humanos + 1 }));
-      setHero(heroNext);
-      setNote(`${heroNext?.nickname || 'Humanos'} ganó esta partida.`);
-    } else if (result === 'X') {
-      setScore((current) => ({ ...current, ia: current.ia + 1 }));
-      setHero(null);
-      setNote('Ganó la IA.');
-    } else {
-      setHero(null);
-      setNote('Empate. El marcador sigue igual.');
-    }
-    if (roundTimer.current) window.clearTimeout(roundTimer.current);
-    roundTimer.current = window.setTimeout(() => {
-      showBoard(boardWithAiOpening());
-      setHero(null);
-      lockRef.current = false;
-      setNote('La IA abrió. Escribe el número de la casilla.');
-    }, 3200);
-  }, [showBoard]);
+  const enqueueDelivery = useCallback(
+    (clip: DeliveryClip) => {
+      deliveryQueue.current.push(clip);
+      if (!deliveryPlaying.current) playNextDelivery();
+    },
+    [playNextDelivery],
+  );
 
-  const resetMarcador = useCallback((who: string) => {
-    if (roundTimer.current) window.clearTimeout(roundTimer.current);
-    lockRef.current = false;
-    setHero(null);
-    setScore({ ia: 0, humanos: 0 });
-    showBoard(boardWithAiOpening());
-    setNote(`${who} reinició el marcador. La IA abrió de nuevo.`);
-  }, [showBoard]);
+  const onDeliveryDone = useCallback(() => {
+    setServed((n) => n + 1);
+    setDelivery(null);
+    window.setTimeout(playNextDelivery, 350);
+  }, [playNextDelivery]);
 
-  const onChat = useCallback((event: ChatEvent) => {
-    const who = event.nickname || event.uniqueId;
-    setChatLine(`${who}: ${event.comment}`);
-    const cell = cellFromComment(event.comment);
-    if (cell === null || lockRef.current) return;
-    const next = boardRef.current.slice();
-    if (next[cell]) {
-      setNote('Esa casilla está ocupada.');
-      return;
-    }
-    next[cell] = 'O';
-    if (winnerOf(next) === 'O') {
-      finishRound(next, 'O', {
-        nickname: who,
-        profilePictureUrl: event.profilePictureUrl,
-      });
-      return;
-    }
-    if (isDraw(next)) {
-      finishRound(next, 'draw', null);
-      return;
-    }
-    const answer = aiMove(next);
-    if (answer !== null) next[answer] = 'X';
-    if (winnerOf(next) === 'X') {
-      finishRound(next, 'X', null);
-      return;
-    }
-    if (isDraw(next)) {
-      finishRound(next, 'draw', null);
-      return;
-    }
-    showBoard(next);
-    setNote(`${who} jugó en ${cell + 1}.`);
-  }, [finishRound, showBoard]);
+  const onChat = useCallback(
+    (event: ChatEvent) => {
+      const who = event.nickname || event.uniqueId;
+      setChatLine(`${who}: ${event.comment}`);
+      speakChatLine(who, event.comment);
 
-  const onGift = useCallback((event: GiftEvent) => {
-    if (!event.repeatEnd) return;
-    if (seenGifts.current.has(event.id)) return;
-    if (isRoseGift(event.giftName, event.giftId)) {
+      const itemId = parseChatOrder(event.comment);
+      if (!itemId) return;
+
+      const dedupeKey = `${event.uniqueId}-${event.id}-${itemId}`;
+      if (seenChatOrders.current.has(dedupeKey)) return;
+
+      const now = Date.now();
+      const last = chatCooldown.current.get(event.uniqueId) ?? 0;
+      if (now - last < 6000) return;
+      chatCooldown.current.set(event.uniqueId, now);
+      seenChatOrders.current.add(dedupeKey);
+
+      const item = menuItemById(itemId);
+      if (item.requiresRose) {
+        const msg = `${who}: ${item.label} es premium. Manda una rosa o un regalo.`;
+        setNote(msg);
+        speakLine(msg);
+        return;
+      }
+
+      enqueueDelivery(deliveryFromChat(event, itemId));
+    },
+    [enqueueDelivery],
+  );
+
+  const onGift = useCallback(
+    (event: GiftEvent) => {
+      if (!event.repeatEnd) return;
+      if (seenGifts.current.has(event.id)) return;
       seenGifts.current.add(event.id);
-      resetMarcador(event.nickname || event.uniqueId);
-    }
-  }, [resetMarcador]);
+      enqueueDelivery(deliveryFromGift(event));
+    },
+    [enqueueDelivery],
+  );
 
-  const onLiveEvent = useCallback((event: TikTokLiveEvent) => {
-    if (event.type === 'status') {
-      setStatus(event.status);
-      if (event.message) setStatusMessage(event.message);
-      return;
-    }
-    if (event.type === 'chat') onChat(event);
-    if (event.type === 'gift') onGift(event);
-  }, [onChat, onGift]);
+  const onLiveEvent = useCallback(
+    (event: TikTokLiveEvent) => {
+      if (event.type === 'status') {
+        setStatus(event.status);
+        if (event.message) setStatusMessage(event.message);
+        return;
+      }
+      if (event.type === 'chat') onChat(event);
+      if (event.type === 'gift') onGift(event);
+    },
+    [onChat, onGift],
+  );
 
   const generation = useRef(0);
 
@@ -146,55 +129,65 @@ export default function LiveDesk() {
     source.close();
   }, []);
 
-  const disconnect = useCallback((user: string) => {
-    generation.current += 1;
-    aliveRef.current = false;
-    closeSource();
-    const clean = user.trim().replace(/^@/, '');
-    if (clean) {
-      fetch(`/api/tiktok/stream?username=${encodeURIComponent(clean)}`, { method: 'POST' }).catch(() => {});
-    }
-    setStatus('disconnected');
-    setStatusMessage('Desconectado.');
-  }, [closeSource]);
-
-  const connect = useCallback(async (user: string) => {
-    const clean = user.trim().replace(/^@/, '');
-    if (!clean) return;
-    const ticket = generation.current + 1;
-    generation.current = ticket;
-    aliveRef.current = false;
-    closeSource();
-    setStatus('connecting');
-    setStatusMessage(`Conectando con @${clean}...`);
-    await fetch(`/api/tiktok/stream?username=${encodeURIComponent(clean)}`, { method: 'POST' }).catch(() => {});
-    if (generation.current !== ticket) return;
-
-    aliveRef.current = true;
-    const source = new EventSource(`/api/tiktok/stream?username=${encodeURIComponent(clean)}`);
-    sourceRef.current = source;
-    source.onmessage = (message) => {
-      if (!aliveRef.current || generation.current !== ticket) return;
-      try {
-        onLiveEvent(JSON.parse(message.data) as TikTokLiveEvent);
-      } catch (err) {
-        console.error('No se pudo leer el evento del live', err);
+  const disconnect = useCallback(
+    (user: string) => {
+      generation.current += 1;
+      aliveRef.current = false;
+      closeSource();
+      const clean = user.trim().replace(/^@/, '');
+      if (clean) {
+        fetch(`/api/tiktok/stream?username=${encodeURIComponent(clean)}`, { method: 'POST' }).catch(() => {});
       }
-    };
-    source.onerror = () => {
-      if (!aliveRef.current || generation.current !== ticket) return;
-      if (source.readyState === EventSource.CONNECTING) return;
-      setStatus('error');
-      setStatusMessage('Se cortó la página del juego. Ábrela de nuevo y vuelve a conectar.');
-      setSetupOpen(true);
-    };
-  }, [closeSource, onLiveEvent]);
+      setStatus('disconnected');
+      setStatusMessage('Desconectado.');
+    },
+    [closeSource],
+  );
+
+  const connect = useCallback(
+    async (user: string) => {
+      const clean = user.trim().replace(/^@/, '');
+      if (!clean) return;
+      const ticket = generation.current + 1;
+      generation.current = ticket;
+      aliveRef.current = false;
+      closeSource();
+      setStatus('connecting');
+      setStatusMessage(`Conectando con @${clean}...`);
+      await fetch(`/api/tiktok/stream?username=${encodeURIComponent(clean)}`, { method: 'POST' }).catch(() => {});
+      if (generation.current !== ticket) return;
+
+      aliveRef.current = true;
+      const source = new EventSource(`/api/tiktok/stream?username=${encodeURIComponent(clean)}`);
+      sourceRef.current = source;
+      source.onmessage = (message) => {
+        if (!aliveRef.current || generation.current !== ticket) return;
+        try {
+          onLiveEvent(JSON.parse(message.data) as TikTokLiveEvent);
+        } catch (err) {
+          console.error('No se pudo leer el evento del live', err);
+        }
+      };
+      source.onerror = () => {
+        if (!aliveRef.current || generation.current !== ticket) return;
+        if (source.readyState === EventSource.CONNECTING) return;
+        setStatus('error');
+        setStatusMessage('Se cortó la página del juego. Ábrela de nuevo y vuelve a conectar.');
+        setSetupOpen(true);
+      };
+    },
+    [closeSource, onLiveEvent],
+  );
 
   useEffect(() => {
+    primeSpeechVoices();
+    setSpeechEnabled(true);
+    const disarm = armAmbientMusicOnUserGesture();
     return () => {
+      disarm();
+      stopAmbientMusic();
       aliveRef.current = false;
       sourceRef.current?.close();
-      if (roundTimer.current) window.clearTimeout(roundTimer.current);
     };
   }, []);
 
@@ -203,7 +196,6 @@ export default function LiveDesk() {
     if (booted.current) return;
     booted.current = true;
     const params = new URLSearchParams(window.location.search);
-    setTools(params.get('prueba') === '1');
     const live = (params.get('live') || '').trim().replace(/^@/, '');
     if (live) {
       setUsername(live);
@@ -220,7 +212,7 @@ export default function LiveDesk() {
     let gone = false;
     fetch('/api/tiktok/health')
       .then(async (res) => {
-        const data = await res.json().catch(() => null) as { ok?: boolean; url?: string } | null;
+        const data = (await res.json().catch(() => null)) as { ok?: boolean; url?: string } | null;
         if (gone) return;
         const host = typeof data?.url === 'string' ? data.url.replace(/^https?:\/\//, '').replace(/\/$/, '') : '';
         if (res.ok && data?.ok && host && !host.includes('localhost') && !host.includes('127.0.0.1')) {
@@ -243,76 +235,47 @@ export default function LiveDesk() {
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
+    startAmbientMusic();
     if (status === 'connecting' || status === 'connected') disconnect(username);
     else connect(username);
   }
 
-  function simulateRose() {
-    const nickname = simName.trim() || 'Prueba';
-    resetMarcador(nickname);
-    setSimNote(`${nickname} reinició el marcador.`);
-  }
-
-  function simulateChat(raw: string) {
-    const nickname = simName.trim() || 'Prueba';
-    onChat({
-      type: 'chat',
-      id: `sim-${Date.now()}`,
-      uniqueId: nickname.toLowerCase(),
-      nickname,
-      comment: raw,
-      timestamp: Date.now(),
-    });
-    setSimNote(cellFromComment(raw) !== null ? `${nickname} marcó la casilla ${raw.trim()}.` : 'Solo vale un número del 1 al 9.');
+  function toggleVoice() {
+    const next = !voiceOn;
+    setVoiceOn(next);
+    setSpeechEnabled(next);
+    startAmbientMusic();
   }
 
   const linked = status === 'connecting' || status === 'connected';
 
   return (
-    <div className={tools ? 'app tools' : 'app'}>
-      <div className="vieja">
-        <div className="scoreboard" aria-label="Marcador del directo">
-          <div>
-            <b>{score.ia}</b>
-            <span>IA · ✕</span>
-          </div>
-          <div>
-            <b>{score.humanos}</b>
-            <span>Humanos · ○</span>
-          </div>
-        </div>
-        <div className="board" aria-label="Tablero de la vieja">
-          {board.map((cell, index) => (
-            <div className="cell" key={index}>
-              {cell === 'O' ? <span className="mark o">○</span> : null}
-              {cell === 'X' ? <span className="mark x">✕</span> : null}
-            </div>
-          ))}
-        </div>
-        <p className="who-plays">La IA abre con la X. Ustedes juegan el círculo ○.</p>
-        <div className="keypad" aria-hidden>
-          {Array.from({ length: 9 }, (_, index) => (
-            <span key={index}>{index + 1}</span>
-          ))}
+    <div className="app hotdog-app cart-app">
+      <CartScene delivery={delivery} onDeliveryDone={onDeliveryDone} />
+      <p className="cart-stream-slogan" aria-live="polite">
+        ¿Bajaste mucho? ¡Cómete algo!
+      </p>
+      <button
+        type="button"
+        className={`voice-toggle ${voiceOn ? 'on' : 'off'}`}
+        onClick={toggleVoice}
+        aria-pressed={voiceOn}
+        aria-label={voiceOn ? 'Silenciar voz' : 'Activar voz'}
+      >
+        {voiceOn ? '🔊 Voz on' : '🔇 Voz off'}
+      </button>
+      <div className="hotdog-hud">
+        <div className="hotdog-stats">
+          <span>
+            Entregas: <b>{served}</b>
+          </span>
         </div>
         <p className="band-copy">
-          <span className="gift" aria-hidden>🌹</span>
-          Cualquiera escribe el número de la casilla. Una rosa reinicia el marcador.
+          Chat: <strong>!pc</strong> perro · <strong>!sc</strong> soda · Regalo = entrega · <strong>🌹</strong> = premium
+          (!px · !burg · !ram).
         </p>
         <p className="band-note">{note}</p>
         {chatLine ? <p className="band-live">{chatLine}</p> : null}
-        {hero ? (
-          <div className="hero" role="status">
-            {hero.profilePictureUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img alt="" src={hero.profilePictureUrl} />
-            ) : (
-              <div className="avatar-fallback">{hero.nickname.slice(0, 1).toUpperCase()}</div>
-            )}
-            <p>{hero.nickname}</p>
-            <span>sumó un punto a los humanos</span>
-          </div>
-        ) : null}
       </div>
 
       {setupOpen ? (
@@ -328,7 +291,9 @@ export default function LiveDesk() {
             <button className={linked ? 'ghost' : 'primary'} type="submit">
               {linked ? 'Desconectar' : 'Conectar al live'}
             </button>
-            <button className="ghost" type="button" onClick={() => setSetupOpen(false)}>Ocultar</button>
+            <button className="ghost" type="button" onClick={() => setSetupOpen(false)}>
+              Ocultar
+            </button>
           </div>
           <p className="status-line">{statusMessage}</p>
           <p className="status-line">{signerLine}</p>
@@ -343,14 +308,6 @@ export default function LiveDesk() {
           {statusLabel(status)}
         </button>
       )}
-
-      {tools ? <section className="sim" aria-label="Probar sin live">
-        <input aria-label="Nombre de prueba" value={simName} onChange={(event) => setSimName(event.target.value)} />
-        <button className="primary" type="button" onClick={simulateRose}>Simular rosa</button>
-        <input aria-label="Casilla de prueba" value={simLetter} onChange={(event) => setSimLetter(event.target.value)} maxLength={2} />
-        <button className="ghost" type="button" onClick={() => simulateChat(simLetter)}>Enviar número</button>
-        <div className="sim-note">{simNote || 'Todos juegan con un número del 1 al 9. La rosa reinicia el marcador.'}</div>
-      </section> : null}
     </div>
   );
 }

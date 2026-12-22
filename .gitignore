@@ -6,3 +6,5 @@ out
 *.log
 .env
 .env*.local
+assets-source/
+/*.mp3

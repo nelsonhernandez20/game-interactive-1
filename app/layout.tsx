@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'La vieja en vivo',
-  description: 'La vieja contra la IA, jugada desde el chat de TikTok Live.',
+  title: 'Perrería en vivo',
+  description: 'Arma hot dogs en 3D mientras TikTok Live dispara animaciones con regalos.',
 };
 
 export const viewport: Viewport = {
