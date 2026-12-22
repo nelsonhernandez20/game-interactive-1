@@ -15,11 +15,12 @@ export default function CartMenuBoard() {
               </span>
               <span className="cart-menu-text">
                 <strong>{item.label}</strong>
-                <small>
-                  {item.sub} · chat <code>{item.chatCmd}</code>
-                </small>
+                <small>{item.sub}</small>
               </span>
             </div>
+            <p className="cart-menu-cmd-line">
+              Chat: <code className="cart-menu-cmd">{item.chatCmd}</code>
+            </p>
             <span className={`cart-menu-tag ${item.requiresRose ? 'rose' : 'free'}`}>
               {item.requiresRose ? '🌹 premium' : 'gratis'}
             </span>
